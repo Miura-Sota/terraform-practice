@@ -1,0 +1,5 @@
+# このファイルを terraform.tfvars にコピーして値を埋める
+#   cp terraform.tfvars.example terraform.tfvars
+project          = "tf-quiz"
+budget_email     = "you@example.com"
+budget_limit_usd = "7" # 約1,000円
