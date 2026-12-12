@@ -1,0 +1,36 @@
+# Terraform
+.terraform/
+*.tfstate
+*.tfstate.*
+crash.log
+crash.*.log
+*.tfplan
+tfplan
+
+# 変数ファイル（メールアドレスなどを含むため）。サンプルの *.tfvars.example はコミットする
+*.tfvars
+*.tfvars.json
+!*.tfvars.example
+
+# override ファイル
+override.tf
+override.tf.json
+*_override.tf
+*_override.tf.json
+
+# CLI 設定
+.terraformrc
+terraform.rc
+
+# Lambda の zip（archive_file の出力）
+*.zip
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+
+# OS / エディタ
+.DS_Store
+.vscode/
+.idea/
