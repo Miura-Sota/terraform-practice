@@ -2,6 +2,8 @@
 
 Terraform 学習用クイズアプリ。アプリ自体を題材に、インフラをすべて Terraform（AWS）で構築・運用しながら学ぶ。
 
+コードは Claude が書き、私は構成の選択・PR レビュー・`plan` を読んだ `apply` の判断を担当して、Terraform の**判断力**を身につける。
+
 - 要件定義：[docs/requirements.md](docs/requirements.md)
 - 現在のフェーズ：[フェーズ1 基礎](docs/phase1.md)
 - 設計判断：[docs/adr/](docs/adr/)

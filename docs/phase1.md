@@ -1,35 +1,38 @@
 # フェーズ1：基礎（目安 1〜2週）
 
+> 方針（v1.1）：**コードはClaudeが書く。** 本人は「選ぶ・レビューする・plan を読んで apply を判断する」を担当する。
+> 詳しくは [requirements.md の 7章](requirements.md#7-開発の進め方役割分担) を参照。
+
 ## ゴール
 
-- `bootstrap/` で **state用S3バケット** と **予算アラート（AWS Budgets）** を自分で書いて作成する
-- `init` / `plan` / `apply` / `destroy` と state の役割を説明できる
+- `bootstrap/` の **state用S3バケット** と **予算アラート（AWS Budgets）** について、構成を自分で選び、理由を説明できる
+- Claude が書いた PR をレビューし、`plan` の結果を読んで `apply` してよいか判断できる
 
 ## 完了条件
 
-- [ ] `bootstrap/` を `apply` し、S3バケットとBudgetsが作成できている
-- [ ] Budgets の確認メールが届いている（届かない場合は迷惑メールを確認）
-- [ ] 一度 Budgets だけを `destroy` → 再 `apply` できた
-- [ ] 学習ログ（`docs/learning-log.md`）にフェーズ1の記録を書いた
-- [ ] PR を出して Claude のレビューを受けた
+- [ ] 判断ポイント D1-1〜D1-5 を選び、理由を ADR か学習ログに残した
+- [ ] Claude の PR をチェックリストに沿ってレビューし、質問か指摘を1つ以上した
+- [ ] `plan` の出力を読み、作られるリソースを自分の言葉で説明してから `apply` した
+- [ ] Budgets の確認メールが届いた（迷惑メールも確認）
+- [ ] 理解度チェックに学習ログで答えた
 
 ---
 
-## 0. 事前準備（手作業）
+## 0. 事前準備（本人の手作業）
 
 ### 0-1. ツールのインストール
-- [ ] Terraform（公式手順。バージョン管理するなら `tfenv` か `mise` が便利）
+- [ ] Terraform（バージョン管理するなら `tfenv` か `mise`）
 - [ ] AWS CLI v2
-- [ ] `terraform version` / `aws --version` で確認
+- [ ] `terraform version` / `aws --version` で確認し、Terraform のバージョンを Claude に伝える
 
 ### 0-2. IAM Identity Center（SSO）の設定
 長期のアクセスキーを作らないための設定。**ルートユーザーで普段作業しない**こと。
 
 - [ ] ルートユーザーに MFA を設定
-- [ ] AWS Organizations を有効化（無料。Identity Center を AWS アカウントのアクセスに使うには組織インスタンスが必要）
+- [ ] AWS Organizations を有効化（無料。Identity Center で AWS アカウントにアクセスするには組織インスタンスが必要）
 - [ ] IAM Identity Center を有効化（リージョンは東京）
 - [ ] ユーザーを作成し、許可セット `AdministratorAccess` を自分のアカウントに割り当て
-  - 学習用なので Admin で開始。最小権限はフェーズ5（CI用ロール）で扱う
+  - 学習用なので Admin で開始。最小権限はフェーズ5（CI 用ロール）で扱う
 - [ ] ローカルで設定してログイン
   ```bash
   aws configure sso          # プロファイル名は例えば tf-quiz
@@ -38,61 +41,68 @@
   export AWS_PROFILE=tf-quiz # Terraform もこのプロファイルを使う
   ```
 
-### 0-3. 作業ブランチ
-```bash
-git switch main && git pull
-git switch -c phase1-bootstrap
-```
+---
+
+## 1. 判断ポイント（本人が選ぶ）
+
+各項目で案を選び、**理由を一言**添えて Claude に伝える。➡️ は Claude の推奨。
+
+| # | 判断すること | 選択肢 | ➡️ 推奨と理由 |
+|---|---|---|---|
+| D1-1 | Terraform のバージョン固定 | (a) `required_version` ＋ `.terraform-version` (b) `required_version` のみ | (a)：ツールで自動的に同じバージョンを使える |
+| D1-2 | state バケットの誤削除対策 | (a) バージョニングのみ (b) バージョニング＋`prevent_destroy` (c) (b)＋MFA Delete | (b)：(c) はルートユーザー操作が必要で学習用には重い |
+| D1-3 | 古い state バージョンの保持 | (a) 無期限 (b) 90日で削除 | (b)：費用は微小だが、ライフサイクル設定の練習になる |
+| D1-4 | 暗号化 | (a) SSE-S3（無料） (b) SSE-KMS（鍵1つ月1ドル） | (a)：予算優先。KMS が必要になる場面は説明できるようにしておく |
+| D1-5 | 予算アラート | (a) 実績 50%・100% (b) (a)＋予測 100% | (b)：月末を待たずに超過の兆候に気づける |
+
+上限は月 7 USD（≒1,000円）で確定済み。
 
 ---
 
-## 1. 課題
+## 2. PR レビューのチェックリスト
 
-ひな形のコメント（`TODO`）に沿って書く。**答えを検索する前に、まず公式ドキュメント（Terraform Registry の aws provider）を読むこと。**
+Claude の PR を読むときに確認する。分からない行は遠慮なく質問する（質問も学習）。
 
-| # | 課題 | ファイル | 学ぶこと |
-|---|---|---|---|
-| 1-1 | 使う Terraform のバージョンを決め、ルートに `.terraform-version` を作る | `.terraform-version` | バージョン固定 |
-| 1-2 | `terraform fmt` / `validate` を実行できるようにする | — | 基本コマンド |
-| 1-3 | `terraform` ブロックと `provider` ブロック | `versions.tf` | provider、バージョン制約、`.terraform.lock.hcl` |
-| 1-4 | 変数定義と `terraform.tfvars` | `variables.tf` | variable、型、validation |
-| 1-5 | state 用 S3 バケット | `main.tf` | resource、data source、参照式 |
-| 1-6 | 予算アラート | `main.tf` | ネストしたブロック |
-| 1-7 | output | `outputs.tf` | output |
+- [ ] **公開設定**：S3 がパブリックになる設定が無いか（`public_access_block` の4項目）
+- [ ] **暗号化・バージョニング**：D1-2〜D1-4 で選んだとおりか
+- [ ] **秘密情報**：メールアドレスなどがコードに直書きされていないか（`tfvars` 経由か）
+- [ ] **命名**：バケット名が一意になる工夫があるか
+- [ ] **バージョン**：provider のバージョンが固定されているか。`.terraform.lock.hcl` がコミットされているか
+- [ ] **差分の大きさ**：PR の説明と変更内容が一致しているか
 
-### 進め方（1リソースごとに繰り返す）
+---
+
+## 3. plan の読み方と apply の判断
+
 ```bash
 cd bootstrap
-terraform init        # 初回と provider を変えたとき
-terraform fmt
-terraform validate
-terraform plan        # 何が作られるか必ず読む
-terraform apply
-terraform state list  # state に何が記録されたか見る
+cp terraform.tfvars.example terraform.tfvars   # メールアドレスを書き換える
+terraform init
+terraform plan
 ```
+
+`apply` の前に、次を**声に出して（または学習ログに）説明**する。
+
+1. 作られるリソースはいくつで、それぞれ何か
+2. `+` / `~` / `-` / `-/+` のどれが出ているか。`-` や `-/+` が出ていたら止まる
+3. 想定と違う点は無いか（無ければ `terraform apply`）
 
 ---
 
-## 2. 理解度チェック（学習ログに自分の言葉で答える）
+## 4. 理解度チェック（学習ログに自分の言葉で答える）
 
 1. `terraform.tfstate` には何が書かれていて、なぜ Git に入れてはいけないのか
 2. `.terraform.lock.hcl` は何のためのファイルで、Git に入れるべきか
-3. `plan` の出力の `+` / `~` / `-` / `-/+` はそれぞれ何を意味するか
-4. bootstrap だけ state をローカルにするのはなぜか（鶏と卵の問題）
-5. AWS コンソールで手動でタグを変えてから `plan` すると何が起きるか（実際に試す）
-6. `prevent_destroy` を付けたリソースを `destroy` しようとすると何が起きるか
+3. bootstrap だけ state をローカルに置くのはなぜか（鶏と卵の問題）
+4. AWS コンソールで手動でタグを変えてから `plan` すると何が起きるか（実際に試す）
+5. `prevent_destroy` を付けたリソースを `destroy` しようとすると何が起きるか
+6. D1-4 で SSE-KMS が必要になるのはどんな場面か
 
 ---
 
-## 3. 注意
+## 5. 注意
 
-- `bootstrap/terraform.tfstate` は **ローカルにしかない**。消すと Terraform から管理できなくなるので、
-  Git 管理外のどこか（例: 個人のクラウドストレージ）にバックアップしておく
-- `terraform.tfvars` にはメールアドレスが入るのでコミットしない（`.gitignore` 済み）
-- Budgets の金額は USD。1ドル≒140〜150円で換算する
-- 詰まったら：エラーメッセージ全文と、何をしようとしたかを学習ログに書いてから Claude に聞く
-
-## 4. レビュー依頼のしかた
-
-PR を出したら、Claude に「phase1 の PR をレビューして」と依頼する。
-レビュー観点：セキュリティ（公開設定・暗号化）、命名、変数化の妥当性、fmt。
+- `bootstrap/terraform.tfstate` は**ローカルにしかない**。消すと Terraform で管理できなくなるので、Git 管理外の場所にバックアップする
+- `terraform.tfvars` はコミットしない（`.gitignore` 済み）
+- Budgets の金額は USD
+- AWS への `apply` は本人だけが行う（Claude は実行しない）
